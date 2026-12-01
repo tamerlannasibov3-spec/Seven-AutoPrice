@@ -119,6 +119,76 @@ if submitted:
         save_products(st.session_state.products)
         st.success("Məhsul əlavə olundu.")
 
+
+st.divider()
+st.header("Rəqib qiymətlərini fayldan yenilə")
+st.write("Bu faylda yalnız Məhsul və yeni Rəqib (AZN) sütunları olmalıdır. Mövcud məhsulların minimum və satış qiymətləri qorunur.")
+update_template = pd.DataFrame([
+    {"Məhsul": "Kabel", "Rəqib (AZN)": 8.00},
+    {"Məhsul": "Powered k", "Rəqib (AZN)": 47.00},
+])
+st.download_button("Qiymət yeniləmə nümunəsini yüklə", update_template.to_csv(index=False).encode("utf-8-sig"), "seven_price_update_template.csv", "text/csv")
+price_file = st.file_uploader("Yeni rəqib qiymətləri faylını seç", type=["csv", "xlsx"], key="price_update_upload")
+
+def read_price_update(file):
+    raw=file.getvalue()
+    if file.name.lower().endswith(".xlsx"):
+        df=pd.read_excel(BytesIO(raw))
+    else:
+        df=None
+        for enc in ["utf-8-sig", "utf-8", "cp1254", "latin1"]:
+            for sep in [None, ";", ",", "\t"]:
+                try:
+                    candidate=pd.read_csv(BytesIO(raw), encoding=enc, sep=sep, engine="python" if sep is None else "c")
+                    if len(candidate.columns)>=2:
+                        df=candidate; break
+                except Exception:
+                    pass
+            if df is not None: break
+        if df is None: raise ValueError("CSV faylı oxunmadı")
+    cols={norm(c):c for c in df.columns}
+    product_col=next((cols[k] for k in ["mehsul","product","productname","ad","mal"] if k in cols),None)
+    competitor_col=next((cols[k] for k in ["reqibazn","reqib","competitorazn","competitorprice","competitor","reqibqiymeti","yenireqibqiymeti"] if k in cols),None)
+    if product_col is None or competitor_col is None:
+        if len(df.columns)>=2: product_col,competitor_col=df.columns[:2]
+        else: raise ValueError("Məhsul və Rəqib qiyməti sütunları tapılmadı")
+    result=df[[product_col,competitor_col]].copy()
+    result.columns=["Məhsul","Rəqib (AZN)"]
+    result["Məhsul"]=result["Məhsul"].astype(str).str.strip()
+    result["Rəqib (AZN)"]=result["Rəqib (AZN)"].astype(str).str.replace(",", ".", regex=False)
+    result["Rəqib (AZN)"]=pd.to_numeric(result["Rəqib (AZN)"], errors="coerce")
+    result=result.dropna(subset=["Məhsul","Rəqib (AZN)"])
+    return result
+
+if price_file:
+    try:
+        price_updates=read_price_update(price_file)
+        st.subheader("Yeniləmə ön baxışı")
+        st.dataframe(price_updates, use_container_width=True)
+        if st.session_state.products:
+            existing_names=[norm(p.get("Məhsul", "")) for p in st.session_state.products]
+            matched=sum(1 for n in price_updates["Məhsul"] if norm(n) in existing_names)
+            st.caption(f"Fayldakı sətirlər: {len(price_updates)} | Uyğunlaşan sətirlər: {matched}")
+        else:
+            st.info("Əvvəlcə məhsul siyahısı yaradılmalıdır.")
+        if st.button("Rəqib qiymətlərini yenilə", key="apply_price_updates"):
+            if not st.session_state.products:
+                st.warning("Məhsul siyahısı boşdur.")
+            else:
+                lookup={norm(row["Məhsul"]):float(row["Rəqib (AZN)"]) for _,row in price_updates.iterrows()}
+                changed=0
+                for product in st.session_state.products:
+                    key=norm(product.get("Məhsul", ""))
+                    if key in lookup:
+                        product["Rəqib (AZN)"]=round(lookup[key],2)
+                        product["Təklif (AZN)"]=max(round(lookup[key]-0.01,2),float(product.get("Minimum (AZN)",0)))
+                        changed+=1
+                save_products(st.session_state.products)
+                st.success(f"{changed} məhsul yeniləndi. Minimum qiymətlər qorundu.")
+                st.rerun()
+    except Exception as e:
+        st.error(f"Yeniləmə faylı oxunmadı: {e}")
+
 st.header("Məhsul axtarışı")
 search_term = st.text_input("Məhsul adını yaz", placeholder="Məsələn: Kabel, adapter...")
 if st.session_state.products:
