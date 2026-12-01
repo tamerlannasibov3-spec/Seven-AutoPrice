@@ -39,9 +39,9 @@ csv = df.to_csv(index=False).encode("utf-8-sig")
 
 if st.session_state.products:
     df = pd.DataFrame(st.session_state.products)
-st.dataframe(df, use_container_width=True)
+    st.dataframe(df, use_container_width=True)
 csv = df.to_csv(index=False).encode("utf-8-sig")
-st.download_button("Məhsulları CSV yüklə", data=csv, file_name="seven_products.csv", mime="text/csv")
+    st.download_button("Məhsulları CSV yüklə", data=csv, file_name="seven_products.csv", mime="text/csv")
 else:
-st.info("Hələ məhsul əlavə edilməyib.")
+    st.info("Hələ məhsul əlavə edilməyib.")
 
