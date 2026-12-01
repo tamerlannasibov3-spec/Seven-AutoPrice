@@ -11,13 +11,11 @@ if "products" not in st.session_state:
 
 st.header("Məhsulları fayldan toplu yüklə")
 st.write("CSV və Excel (.xlsx) faylları qəbul olunur. Sütunlar: Məhsul, Hazırkı qiymət, Minimum, Rəqib.")
-
 template = pd.DataFrame([
     {"Məhsul": "Nümunə 1", "Hazırkı qiymət (AZN)": 10.00, "Minimum (AZN)": 5.00, "Rəqib (AZN)": 9.50},
     {"Məhsul": "Nümunə 2", "Hazırkı qiymət (AZN)": 48.00, "Minimum (AZN)": 39.00, "Rəqib (AZN)": 47.00},
 ])
 st.download_button("CSV nümunəsini yüklə", template.to_csv(index=False).encode("utf-8-sig"), "seven_template.csv", "text/csv")
-
 uploaded = st.file_uploader("CSV və ya Excel faylını seç", type=["csv", "xlsx"])
 
 def norm(s):
@@ -49,15 +47,14 @@ if uploaded:
         normalized={norm(c):c for c in incoming.columns}
         aliases={
             "Məhsul":["mehsul","product","productname","ad","mal"],
-            "Hazırkı qiymət (AZN)":["hazirkqiymetazn","hazirkqiymet","hazirkiqiymetazn","hazirkiqiymet","currentpriceazn","currentprice","price","satisqiymeti","qiymet"],
-            "Minimum (AZN)":["minimumazn","minimum","minpriceazn","minprice","minimumicaze","minqiymet"],
-            "Rəqib (AZN)":["reqibazn","reqib","competitorazn","competitorprice","competitor","enasa reqib","enasa reqib qiymeti","reqibqiymeti"],
+            "Hazırkı qiymət (AZN)": ["hazirkqiymetazn","hazirkqiymet","hazirkiqiymetazn","hazirkiqiymet","currentpriceazn","currentprice","price","satisqiymeti","qiymet"],
+            "Minimum (AZN)": ["minimumazn","minimum","minpriceazn","minprice","minimumicaze","minqiymet"],
+            "Rəqib (AZN)": ["reqibazn","reqib","competitorazn","competitorprice","competitor","enasa reqib","enasa reqib qiymeti","reqibqiymeti"],
         }
         chosen={}
         for target,keys in aliases.items():
             found=next((normalized[k] for k in keys if k in normalized),None)
             if found is None:
-                # Fuzzy matching based on normalized words, tolerating Azerbaijani header variants
                 candidates=list(normalized.keys())
                 if target=="Məhsul":
                     found=next((normalized[c] for c in candidates if any(x in c for x in ["mehsul","product","maladi"])),None)
@@ -69,7 +66,6 @@ if uploaded:
                     found=next((normalized[c] for c in candidates if any(x in c for x in ["reqib","competitor","lowest"])),None)
             chosen[target]=found
         if any(v is None for v in chosen.values()) and len(incoming.columns)>=4:
-            # If headings are unrecognizable, use first four columns as a fallback
             chosen=dict(zip(list(aliases.keys()),list(incoming.columns[:4])))
         incoming=incoming[[chosen[k] for k in aliases]].copy()
         incoming.columns=list(aliases.keys())
@@ -103,14 +99,36 @@ if submitted:
         st.session_state.products.append({"Məhsul":name.strip(),"Hazırkı qiymət (AZN)":round(current,2),"Minimum (AZN)":round(minimum,2),"Rəqib (AZN)":round(competitor,2),"Təklif (AZN)":max(round(competitor-0.01,2),minimum)})
         st.success("Məhsul əlavə olundu.")
 
-st.header("Məhsullar")
+st.header("Məhsullar — redaktə")
 if st.session_state.products:
     df=pd.DataFrame(st.session_state.products)
-    st.dataframe(df,use_container_width=True)
-    st.download_button("Siyahını CSV yüklə",df.to_csv(index=False).encode("utf-8-sig"),"seven_products.csv","text/csv")
+    base_cols=["Məhsul","Hazırkı qiymət (AZN)","Minimum (AZN)","Rəqib (AZN)"]
+    for col in base_cols:
+        if col not in df.columns:
+            df[col]=0 if col!="Məhsul" else ""
+    editable=df[base_cols].copy()
+    editable["Sil"] = False
+    edited=st.data_editor(editable, use_container_width=True, num_rows="dynamic", column_config={
+        "Məhsul":st.column_config.TextColumn("Məhsul"),
+        "Hazırkı qiymət (AZN)":st.column_config.NumberColumn(format="%.2f"),
+        "Minimum (AZN)":st.column_config.NumberColumn(format="%.2f"),
+        "Rəqib (AZN)":st.column_config.NumberColumn(format="%.2f"),
+        "Sil":st.column_config.CheckboxColumn("Sil",help="Bu sətri silmək üçün işarələ"),
+    }, key="product_editor")
+    edited=edited.dropna(subset=["Məhsul"])
+    edited["Təklif (AZN)"]=edited.apply(lambda r:max(round(float(r["Rəqib (AZN)"])-0.01,2),float(r["Minimum (AZN)"])),axis=1)
+    if st.button("Dəyişiklikləri yadda saxla"):
+        edited=edited[~edited["Sil"]].drop(columns=["Sil"])
+        st.session_state.products=edited.to_dict(orient="records")
+        st.success("Dəyişikliklər yadda saxlanıldı və təkliflər yenidən hesablandı.")
+        st.rerun()
+    preview=edited.drop(columns=["Sil"])
+    st.subheader("Cari təkliflər")
+    st.dataframe(preview,use_container_width=True)
+    st.download_button("Siyahını CSV yüklə",preview.to_csv(index=False).encode("utf-8-sig"),"seven_products.csv","text/csv")
     if st.button("Siyahını təmizlə"):
         st.session_state.products=[]
         st.rerun()
 else:
     st.info("Siyahı hələ boşdur.")
-st.caption("Qiymət təklifləri avtomatik tətbiq edilmir; son qərarı əl ilə ver.")
+st.caption("Təklif qiyməti hesablanır, lakin Birmarketdə avtomatik tətbiq edilmir.")
