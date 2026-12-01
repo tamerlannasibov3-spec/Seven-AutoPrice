@@ -82,4 +82,3 @@ if st.session_state.products:
 else:
     st.info("Siyahı hələ boşdur.")
 st.caption("Qiymət təklifləri avtomatik tətbiq edilmir; son qərarı əl ilə ver.")
-
