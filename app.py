@@ -9,9 +9,9 @@ st.subheader("Seven mağazası üçün qiymət idarəetmə paneli")
 st.info("Seven AutoPrice — məhsulların və minimum qiymətlərin idarə olunması.")
 
 if "products" not in st.session_state:
-st.session_state.products = pd.DataFrame(
-columns=["Məhsul", "Link", "Minimum qiymət", "Hazırkı qiymət"]
-)
+    st.session_state.products = pd.DataFrame(
+    columns=["Məhsul", "Link", "Minimum qiymət", "Hazırkı qiymət"]
+   )
 
 st.sidebar.title("Seven")
 menu = st.sidebar.radio(
