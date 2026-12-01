@@ -44,5 +44,4 @@ csv = df.to_csv(index=False).encode("utf-8-sig")
 st.download_button("Məhsulları CSV yüklə", data=csv, file_name="seven_products.csv", mime="text/csv")
 else:
 st.info("Hələ məhsul əlavə edilməyib.")
-    st.info("Hələ məhsul əlavə edilməyib.")
 
