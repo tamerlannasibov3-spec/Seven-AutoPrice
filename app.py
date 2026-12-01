@@ -44,5 +44,5 @@ file_name="seven_products.csv",
 mime="text/csv"
 )
 else:
-st.info("Hələ məhsul əlavə edilməyib.")
+    st.info("Hələ məhsul əlavə edilməyib.")
 
