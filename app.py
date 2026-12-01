@@ -15,9 +15,9 @@ min_price = st.number_input("Minimum qiymət", min_value=0.0, value=5.0)
 competitor = st.number_input("Rəqibin ən aşağı qiyməti", min_value=0.0, value=10.0)
 
 if st.button("Məhsulu əlavə et"):
-if name.strip():
-suggested = round(competitor - 0.01, 2)
-final_price = max(suggested, min_price)
+    if name.strip():
+        suggested = round(competitor - 0.01, 2)
+        final_price = max(suggested, min_price)
 
 st.session_state.products.append({
 "Məhsul": name,
