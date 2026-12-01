@@ -21,9 +21,9 @@ st.write("Minimum qiymət:", min_price)
 st.write("Təklif olunan qiymət:", final_price)
 
 if final_price == min_price and suggested < min_price:
-st.warning("Minimum qiymət qorunub.")
+    st.warning("Minimum qiymət qorunub.")
 else:
-st.success("Qiymət təklifi hesablandı.")
+    st.success("Qiymət təklifi hesablandı.")
 
 st.info("Bu panel qiymət təklif edir. Qiyməti mağazada avtomatik dəyişmir.")
 
