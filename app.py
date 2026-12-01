@@ -5,7 +5,7 @@ import pandas as pd
 st.title("Seven AutoPrice")
 
 if "products" not in st.session_state:
-st.session_state.products = []
+    st.session_state.products = []
 
 st.header("Yeni məhsul əlavə et")
 
