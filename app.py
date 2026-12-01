@@ -1,5 +1,7 @@
 import streamlit as st
 import pandas as pd
+import re
+from io import BytesIO
 
 st.set_page_config(page_title="Seven AutoPrice", page_icon="💰")
 st.title("Seven AutoPrice")
@@ -7,77 +9,95 @@ st.title("Seven AutoPrice")
 if "products" not in st.session_state:
     st.session_state.products = []
 
-st.header("CSV-dən toplu məhsul yüklə")
-st.write("CSV sütunları: Məhsul, Hazırkı qiymət (AZN), Minimum (AZN), Rəqib (AZN)")
-template = pd.DataFrame([
-    {"Məhsul": "Kabel", "Hazırkı qiymət (AZN)": 10.00, "Minimum (AZN)": 5.00, "Rəqib (AZN)": 10.00},
-    {"Məhsul": "Powered k", "Hazırkı qiymət (AZN)": 48.00, "Minimum (AZN)": 39.00, "Rəqib (AZN)": 47.00},
-])
-st.download_button("CSV nümunəsini yüklə", template.to_csv(index=False).encode("utf-8-sig"),
-                   "seven_template.csv", "text/csv")
+st.header("Məhsulları fayldan toplu yüklə")
+st.write("CSV və Excel (.xlsx) faylları qəbul olunur. Sütunlar: Məhsul, Hazırkı qiymət, Minimum, Rəqib.")
 
-uploaded = st.file_uploader("CSV faylını seç", type=["csv"], key="csv_upload")
-if uploaded is not None:
+template = pd.DataFrame([
+    {"Məhsul": "Nümunə 1", "Hazırkı qiymət (AZN)": 10.00, "Minimum (AZN)": 5.00, "Rəqib (AZN)": 9.50},
+    {"Məhsul": "Nümunə 2", "Hazırkı qiymət (AZN)": 48.00, "Minimum (AZN)": 39.00, "Rəqib (AZN)": 47.00},
+])
+st.download_button("CSV nümunəsini yüklə", template.to_csv(index=False).encode("utf-8-sig"), "seven_template.csv", "text/csv")
+
+uploaded = st.file_uploader("CSV və ya Excel faylını seç", type=["csv", "xlsx"])
+
+def norm(s):
+    s = str(s).strip().lower()
+    for a,b in [("ə","e"),("ı","i"),("ö","o"),("ü","u"),("ş","s"),("ç","c"),("ğ","g")]:
+        s=s.replace(a,b)
+    return re.sub(r"[^a-z0-9]+","",s)
+
+if uploaded:
     try:
-        incoming = pd.read_csv(uploaded)
-        # Accept both the template headers and the exported app headers.
-        aliases = {
-            "Məhsul": ["Məhsul", "Mehsul"],
-            "Hazırkı qiymət (AZN)": ["Hazırkı qiymət (AZN)", "Hazırkı qiymət", "Hazırki qiymət (AZN)", "Hazırki qiymət"],
-            "Minimum (AZN)": ["Minimum (AZN)", "Minimum", "Minimum icazə verilən qiymət (AZN)"],
-            "Rəqib (AZN)": ["Rəqib (AZN)", "Rəqib", "Ən aşağı rəqib qiyməti (AZN)"],
+        raw=uploaded.getvalue()
+        if uploaded.name.lower().endswith(".xlsx"):
+            incoming=pd.read_excel(BytesIO(raw))
+        else:
+            incoming=None
+            for enc in ["utf-8-sig","utf-8","cp1254","latin1"]:
+                for sep in [None, ";", ",", "\t"]:
+                    try:
+                        df=pd.read_csv(BytesIO(raw),encoding=enc,sep=sep,engine="python" if sep is None else "c")
+                        if len(df.columns)>1:
+                            incoming=df
+                            break
+                    except Exception:
+                        pass
+                if incoming is not None:
+                    break
+            if incoming is None:
+                raise ValueError("CSV faylı oxunmadı. Faylı yenidən saxla.")
+        normalized={norm(c):c for c in incoming.columns}
+        aliases={
+            "Məhsul":["mehsul","product","productname","ad"],
+            "Hazırkı qiymət (AZN)":["hazirkqiymetazn","hazirkqiymet","hazirkiqiymetazn","hazirkiqiymet","currentpriceazn","currentprice","price"],
+            "Minimum (AZN)":["minimumazn","minimum","minpriceazn","minprice"],
+            "Rəqib (AZN)":["reqibazn","reqib","competitorazn","competitorprice","competitor"],
         }
-        chosen = {}
-        for target, choices in aliases.items():
-            match = next((c for c in choices if c in incoming.columns), None)
-            if match is None:
-                raise ValueError(f"'{target}' sütunu tapılmadı.")
-            chosen[target] = match
-        incoming = incoming[[chosen[k] for k in aliases]].copy()
-        incoming.columns = list(aliases.keys())
-        incoming["Təklif (AZN)"] = incoming.apply(
-            lambda r: max(round(float(r["Rəqib (AZN)"]) - 0.01, 2), float(r["Minimum (AZN)"])), axis=1
-        )
+        chosen={}
+        for target,keys in aliases.items():
+            found=next((normalized[k] for k in keys if k in normalized),None)
+            if found is None:
+                raise ValueError("Başlıqlar tanınmadı. 4 sütun olmalıdır: Məhsul, Hazırkı qiymət, Minimum, Rəqib.")
+            chosen[target]=found
+        incoming=incoming[[chosen[k] for k in aliases]].copy()
+        incoming.columns=list(aliases.keys())
+        for c in ["Hazırkı qiymət (AZN)","Minimum (AZN)","Rəqib (AZN)"]:
+            incoming[c]=incoming[c].astype(str).str.replace(",",".",regex=False)
+            incoming[c]=pd.to_numeric(incoming[c],errors="coerce")
+        incoming=incoming.dropna(subset=["Məhsul","Hazırkı qiymət (AZN)","Minimum (AZN)","Rəqib (AZN)"])
+        incoming["Təklif (AZN)"]=incoming.apply(lambda r:max(round(r["Rəqib (AZN)"]-0.01,2),r["Minimum (AZN)"]),axis=1)
         st.subheader("Ön baxış")
-        st.dataframe(incoming, use_container_width=True)
-        if st.button("CSV məhsullarını siyahıya əlavə et", key="add_csv"):
+        st.dataframe(incoming,use_container_width=True)
+        if st.button("Fayldakı məhsulları siyahıya əlavə et"):
             st.session_state.products.extend(incoming.to_dict(orient="records"))
             st.success(f"{len(incoming)} məhsul əlavə edildi.")
-    except Exception as err:
-        st.error(f"CSV oxunmadı: {err}")
+    except Exception as e:
+        st.error(f"Fayl oxunmadı: {e}")
 
 st.divider()
 st.header("Əl ilə məhsul əlavə et")
-with st.form("manual_form"):
-    name = st.text_input("Məhsulun adı")
-    current = st.number_input("Hazırkı satış qiyməti (AZN)", min_value=0.0, value=10.00, step=0.01)
-    minimum = st.number_input("Minimum icazə verilən qiymət (AZN)", min_value=0.0, value=5.00, step=0.01)
-    competitor = st.number_input("Ən aşağı rəqib qiyməti (AZN)", min_value=0.0, value=10.00, step=0.01)
-    submitted = st.form_submit_button("Məhsulu əlavə et")
+with st.form("manual"):
+    name=st.text_input("Məhsulun adı")
+    current=st.number_input("Hazırkı satış qiyməti (AZN)",min_value=0.0,value=10.0,step=0.01)
+    minimum=st.number_input("Minimum icazə verilən qiymət (AZN)",min_value=0.0,value=5.0,step=0.01)
+    competitor=st.number_input("Ən aşağı rəqib qiyməti (AZN)",min_value=0.0,value=10.0,step=0.01)
+    submitted=st.form_submit_button("Məhsulu əlavə et")
 if submitted:
     if not name.strip():
         st.warning("Məhsulun adını daxil et.")
-    elif minimum > current:
+    elif minimum>current:
         st.warning("Minimum qiymət hazırkı qiymətdən yüksəkdir.")
     else:
-        suggestion = max(round(competitor - 0.01, 2), minimum)
-        st.session_state.products.append({
-            "Məhsul": name.strip(),
-            "Hazırkı qiymət (AZN)": round(current, 2),
-            "Minimum (AZN)": round(minimum, 2),
-            "Rəqib (AZN)": round(competitor, 2),
-            "Təklif (AZN)": suggestion
-        })
+        st.session_state.products.append({"Məhsul":name.strip(),"Hazırkı qiymət (AZN)":round(current,2),"Minimum (AZN)":round(minimum,2),"Rəqib (AZN)":round(competitor,2),"Təklif (AZN)":max(round(competitor-0.01,2),minimum)})
         st.success("Məhsul əlavə olundu.")
 
 st.header("Məhsullar")
 if st.session_state.products:
-    df = pd.DataFrame(st.session_state.products)
-    st.dataframe(df, use_container_width=True)
-    st.download_button("Məhsul siyahısını CSV yüklə", df.to_csv(index=False).encode("utf-8-sig"),
-                      "seven_products.csv", "text/csv", key="export")
+    df=pd.DataFrame(st.session_state.products)
+    st.dataframe(df,use_container_width=True)
+    st.download_button("Siyahını CSV yüklə",df.to_csv(index=False).encode("utf-8-sig"),"seven_products.csv","text/csv")
     if st.button("Siyahını təmizlə"):
-        st.session_state.products = []
+        st.session_state.products=[]
         st.rerun()
 else:
     st.info("Siyahı hələ boşdur.")
