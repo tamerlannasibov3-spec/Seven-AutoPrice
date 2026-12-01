@@ -1,13 +1,31 @@
 import streamlit as st
 import pandas as pd
 import re
+import json
+from pathlib import Path
 from io import BytesIO
 
 st.set_page_config(page_title="Seven AutoPrice", page_icon="💰")
 st.title("Seven AutoPrice")
 
+DATA_FILE = Path("seven_products_data.json")
+
+def load_products():
+    try:
+        if DATA_FILE.exists():
+            return json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return []
+
+def save_products(products):
+    try:
+        DATA_FILE.write_text(json.dumps(products, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as e:
+        st.warning(f"Yaddaş faylına yazmaq mümkün olmadı: {e}")
+
 if "products" not in st.session_state:
-    st.session_state.products = []
+    st.session_state.products = load_products()
 
 st.header("Məhsulları fayldan toplu yüklə")
 st.write("CSV və Excel (.xlsx) faylları qəbul olunur. Sütunlar: Məhsul, Hazırkı qiymət, Minimum, Rəqib.")
@@ -78,6 +96,7 @@ if uploaded:
         st.dataframe(incoming,use_container_width=True)
         if st.button("Fayldakı məhsulları siyahıya əlavə et"):
             st.session_state.products.extend(incoming.to_dict(orient="records"))
+            save_products(st.session_state.products)
             st.success(f"{len(incoming)} məhsul əlavə edildi.")
     except Exception as e:
         st.error(f"Fayl oxunmadı: {e}")
@@ -97,6 +116,7 @@ if submitted:
         st.warning("Minimum qiymət hazırkı qiymətdən yüksəkdir.")
     else:
         st.session_state.products.append({"Məhsul":name.strip(),"Hazırkı qiymət (AZN)":round(current,2),"Minimum (AZN)":round(minimum,2),"Rəqib (AZN)":round(competitor,2),"Təklif (AZN)":max(round(competitor-0.01,2),minimum)})
+        save_products(st.session_state.products)
         st.success("Məhsul əlavə olundu.")
 
 st.header("Məhsullar — redaktə")
@@ -120,6 +140,7 @@ if st.session_state.products:
     if st.button("Dəyişiklikləri yadda saxla"):
         edited=edited[~edited["Sil"]].drop(columns=["Sil"])
         st.session_state.products=edited.to_dict(orient="records")
+        save_products(st.session_state.products)
         st.success("Dəyişikliklər yadda saxlanıldı və təkliflər yenidən hesablandı.")
         st.rerun()
     preview=edited.drop(columns=["Sil"])
@@ -128,6 +149,7 @@ if st.session_state.products:
     st.download_button("Siyahını CSV yüklə",preview.to_csv(index=False).encode("utf-8-sig"),"seven_products.csv","text/csv")
     if st.button("Siyahını təmizlə"):
         st.session_state.products=[]
+        save_products(st.session_state.products)
         st.rerun()
 else:
     st.info("Siyahı hələ boşdur.")
