@@ -32,7 +32,7 @@ st.success("Məhsul əlavə edildi!")
 st.header("Məhsullar")
 
 if st.session_state.products:
-df = pd.DataFrame(st.session_state.products)
+    df = pd.DataFrame(st.session_state.products)
 st.dataframe(df, use_container_width=True)
 
 csv = df.to_csv(index=False).encode("utf-8-sig")
