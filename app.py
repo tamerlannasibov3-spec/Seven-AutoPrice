@@ -119,6 +119,18 @@ if submitted:
         save_products(st.session_state.products)
         st.success("Məhsul əlavə olundu.")
 
+st.header("Məhsul axtarışı")
+search_term = st.text_input("Məhsul adını yaz", placeholder="Məsələn: Kabel, adapter...")
+if st.session_state.products:
+    search_df = pd.DataFrame(st.session_state.products)
+    if search_term.strip():
+        search_df = search_df[search_df["Məhsul"].astype(str).str.contains(search_term.strip(), case=False, na=False)]
+    st.caption(f"Tapılan məhsul: {len(search_df)}")
+    if len(search_df):
+        st.dataframe(search_df, use_container_width=True, hide_index=True)
+    elif search_term.strip():
+        st.info("Bu adda məhsul tapılmadı.")
+
 st.header("Məhsullar — redaktə")
 if st.session_state.products:
     df=pd.DataFrame(st.session_state.products)
