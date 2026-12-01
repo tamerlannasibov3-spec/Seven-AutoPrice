@@ -48,17 +48,29 @@ if uploaded:
                 raise ValueError("CSV faylı oxunmadı. Faylı yenidən saxla.")
         normalized={norm(c):c for c in incoming.columns}
         aliases={
-            "Məhsul":["mehsul","product","productname","ad"],
-            "Hazırkı qiymət (AZN)":["hazirkqiymetazn","hazirkqiymet","hazirkiqiymetazn","hazirkiqiymet","currentpriceazn","currentprice","price"],
-            "Minimum (AZN)":["minimumazn","minimum","minpriceazn","minprice"],
-            "Rəqib (AZN)":["reqibazn","reqib","competitorazn","competitorprice","competitor"],
+            "Məhsul":["mehsul","product","productname","ad","mal"],
+            "Hazırkı qiymət (AZN)":["hazirkqiymetazn","hazirkqiymet","hazirkiqiymetazn","hazirkiqiymet","currentpriceazn","currentprice","price","satisqiymeti","qiymet"],
+            "Minimum (AZN)":["minimumazn","minimum","minpriceazn","minprice","minimumicaze","minqiymet"],
+            "Rəqib (AZN)":["reqibazn","reqib","competitorazn","competitorprice","competitor","enasa reqib","enasa reqib qiymeti","reqibqiymeti"],
         }
         chosen={}
         for target,keys in aliases.items():
             found=next((normalized[k] for k in keys if k in normalized),None)
             if found is None:
-                raise ValueError("Başlıqlar tanınmadı. 4 sütun olmalıdır: Məhsul, Hazırkı qiymət, Minimum, Rəqib.")
+                # Fuzzy matching based on normalized words, tolerating Azerbaijani header variants
+                candidates=list(normalized.keys())
+                if target=="Məhsul":
+                    found=next((normalized[c] for c in candidates if any(x in c for x in ["mehsul","product","maladi"])),None)
+                elif target=="Hazırkı qiymət (AZN)":
+                    found=next((normalized[c] for c in candidates if ("qiym" in c or "price" in c) and any(x in c for x in ["hazir","current","satis","price"])),None)
+                elif target=="Minimum (AZN)":
+                    found=next((normalized[c] for c in candidates if "min" in c),None)
+                elif target=="Rəqib (AZN)":
+                    found=next((normalized[c] for c in candidates if any(x in c for x in ["reqib","competitor","lowest"])),None)
             chosen[target]=found
+        if any(v is None for v in chosen.values()) and len(incoming.columns)>=4:
+            # If headings are unrecognizable, use first four columns as a fallback
+            chosen=dict(zip(list(aliases.keys()),list(incoming.columns[:4])))
         incoming=incoming[[chosen[k] for k in aliases]].copy()
         incoming.columns=list(aliases.keys())
         for c in ["Hazırkı qiymət (AZN)","Minimum (AZN)","Rəqib (AZN)"]:
